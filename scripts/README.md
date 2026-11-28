@@ -54,7 +54,8 @@ INV-000180"; the surest way). Older trades have the INV # on the trade-in rows t
 **Also run step 4** whenever you mark a coin **Sold**, change a price, or tick **Keep off
 eBay** in the Studio. It takes sold coins down from CAC and eBay and files their photos.
 
-**`Extras` folder:** `Redo-Photos`, `Undo-Import`, `Fill-PCGS-Pop`, `Fill-CAC-Pop`, `Check-Rules`,
+**`Extras` folder:** `Redo-Photos`, `Undo-Import`, `Fill-PCGS-Pop`, `Fill-PCGS-Numbers` (PCGS #s from the cert for
+coins the workbook has none for, so the price refresh can price them; 80 a day), `Fill-CAC-Pop`, `Check-Rules`,
 `Connect-eBay`, `eBay-Only` (coins marked Website = E go straight to eBay, never the website or CAC),
 `Make-Video-Graphics` (name banners and the thumbnail for YouTube videos), `YouTube-Shorts` (finishes the
 Shorts you dragged into YouTube Studio and puts them on their listings), `Connect-YouTube`, and the old

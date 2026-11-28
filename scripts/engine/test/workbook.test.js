@@ -67,3 +67,13 @@ test('Website column: R (ready) and Y (live) are read in any case', () => {
   assert.equal(listingFromRow({ ...row, Website: 'r' }).website, 'R');
   assert.equal(listingFromRow({ ...row, Website: 'Y' }).website, 'Y');
 });
+
+test('PCGS number lookups: the cert in an inventory ID (a back-in-stock suffix dropped; other IDs are not certs)', async () => {
+  const { certOf } = await import('../fill-pcgs-numbers.js');
+  assert.equal(certOf('43992830'), '43992830');
+  assert.equal(certOf('43992830_2'), '43992830');
+  assert.equal(certOf(' 8276751-2 '), '8276751');
+  assert.equal(certOf('3790031-007'), null);           // an NGC-style ID
+  assert.equal(certOf('SF_632'), null);
+  assert.equal(certOf(107), null);                      // a house number
+});

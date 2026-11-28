@@ -23,6 +23,7 @@ import XLSX from 'xlsx';
 import { settings } from './settings.js';
 import { readInventory, readWorkbookSheets, gradeOf, pcgsOf, companyOf } from './workbook.js';
 import { cdnClient } from './cdn.js';
+import { numbersFile, certOf } from './fill-pcgs-numbers.js';
 
 const RECENT_DAYS = 61;   // a coin bought within this many days gets CDN Grey as its "when bought" baseline
 
@@ -79,6 +80,13 @@ const items = [
 const intakeFile = path.join(outDir, 'grey-at-purchase.json');
 const intake = fs.existsSync(intakeFile) ? JSON.parse(fs.readFileSync(intakeFile, 'utf8')) : {};
 for (const it of items) if (intake[it.id]) it.greyAtPurchase = intake[it.id].grey;
+
+// PCGS numbers looked up from the cert (fill-pcgs-numbers.js) for coins the workbook has no PCGS # for.
+const fromCert = fs.existsSync(numbersFile()) ? JSON.parse(fs.readFileSync(numbersFile(), 'utf8')) : {};
+for (const it of items) {
+  const found = it.company === 'PCGS' && !it.pcgsRaw ? fromCert[certOf(it.id)] : null;
+  if (found?.pcgsNo) { it.pcgsRaw = found.pcgsNo; it.pcgsFromCert = true; }
+}
 
 for (const it of items) {
   it.grade = gradeOf(it.description, { cac: it.cac, company: it.company });
