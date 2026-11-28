@@ -1,7 +1,7 @@
 // Deal numbers (deal-numbers.js): how sales, purchases and money rows are tied to one deal.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { toDay, ymd, normId, baseId, certsIn, samePerson, setSamePeople, setDifferentPeople, setDealLinks, proposeDeals, tradePairs } from '../deal-numbers.js';
+import { toDay, ymd, normId, baseId, certsIn, samePerson, setSamePeople, setDifferentPeople, setDealLinks, namesToWatch, proposeDeals, tradePairs } from '../deal-numbers.js';
 
 test('dates from Excel serials and Zoho strings land on the same day', () => {
   assert.equal(toDay(46335), toDay('2026-11-09'));          // Excel serial 46335 = 2026-11-09
@@ -358,4 +358,23 @@ test('trade pairs: a coin sold to someone and later bought back from them does n
     { kind: 'estimate', number: 'PO-000930', date: '2026-07-14', customer_name: 'Ann Byrd', status: 'sent', line_items: [{ name: 'IHC #22220001', price: 9025 }] },
   ];
   assert.deepEqual(tradePairs({ sales, purchases, zohoDocs }), []);
+});
+
+test('names to watch: a recent name spelled differently than before, or 1-2 letters off; exact and new names pass', () => {
+  const row = (sheet, row, date, who, extra = {}) => ({ sheet, row, day: toDay(date), who, ...extra });
+  const sales = [
+    row('sales', 2, '2026-01-05', 'Harbor Rare Coins (Ned Voss)'), row('sales', 3, '2026-02-05', 'Harbor Rare Coins (Ned Voss)'),
+    row('sales', 4, '2026-03-01', 'Lena Marsh'), row('sales', 5, '2026-03-02', 'Quinn Adler'),
+    row('sales', 10, '2026-11-20', 'Harbor Rare Coin (Ned Voss)'),   // another spelling of a known shop
+    row('sales', 11, '2026-11-21', 'Lena Marsh'),                     // exactly as before
+    row('sales', 12, '2026-11-22', 'Quinn Adlerr'),                   // a typo the rule doesn't join
+    row('sales', 13, '2026-11-23', 'Brand New Buyer'),                // new: nothing to compare
+  ];
+  const outflows = [row('outflows', 9, '2026-11-24', 'Lena Marshh', { category: 'Bus Expense' })];   // an expense: ignored
+  const w = namesToWatch({ sales, purchases: [], inflows: [], outflows }, toDay('2026-11-15'));
+  assert.deepEqual(w.map((x) => [x.name, x.kind, x.others[0].name]), [
+    ['Harbor Rare Coin (Ned Voss)', 'spelling', 'Harbor Rare Coins (Ned Voss)'],
+    ['Quinn Adlerr', 'close', 'Quinn Adler'],
+  ]);
+  assert.deepEqual(w[0].rows, [{ sheet: 'sales', row: 10 }]);
 });

@@ -27,7 +27,7 @@ import XLSX from 'xlsx';
 import { settings, ENGINE } from './settings.js';
 import { readWorkbookSheets, gradeOf, pcgsOf, companyOf, certKey, denominationOf, categoryOf } from './workbook.js';
 import { lookupDesign } from './coin-designs.js';
-import { loadInputs, ymd } from './deal-numbers.js';
+import { loadInputs, namesToWatch, ymd } from './deal-numbers.js';
 import { checkDeals } from './check-deals.js';
 import { cdnClient } from './cdn.js';
 
@@ -110,6 +110,17 @@ console.log(`${recent.length} purchase row(s) in the last ${DAYS} days.\n`);
     for (const z of unused) console.log(`  ${z.number.padEnd(12)} ${z.date}  ${str(z.customer_name).padEnd(26).slice(0, 26)} ${$(money(z.total)).padStart(11)}`);
   }
   if (res.nextToday) console.log(`\n  A deal with no Zoho record (paper slip) takes the next free number: ${res.nextToday}`);
+
+  // Names typed differently than before: one spelling per person keeps the deal check and the analytics right.
+  const watch = namesToWatch(sheets, since);
+  console.log(`\n  NAMES TO WATCH (${watch.length})${watch.length ? '' : ': none, every recent name is typed as before or is new'}`);
+  for (const w of watch) {
+    const where = w.rows.map((x) => `${x.sheet} ${x.row}`).join(', ');
+    const before = w.others.slice(0, 3).map((o) => `"${o.name}" (${o.count}x)`).join(', ');
+    console.log(w.kind === 'spelling'
+      ? `  "${w.name}"  (${where})\n      typed before as ${before}: use the same spelling`
+      : `  "${w.name}"  (${where})\n      close to ${before}: a typo? If it's someone else, ignore this (or tell Claude they're different)`);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -134,6 +145,10 @@ async function pcgsCert(cert) {
 }
 
 const cdn = cdnClient({ today });
+// A CAC coin is valued on CDN's CAC row (its CPG = the CAC price guide); others on the plain row. Follows the CAC column,
+// so records saved before this rule read right too.
+const cdnUse = (r) => (r.cdn ? (r.cac && r.cdn.cac ? r.cdn.cac : r.cdn.plain ?? r.cdn.cac) : null);
+for (const r of Object.values(intake)) if (r.cdn) r.cdn.useCac = Boolean(r.cac && r.cdn.cac);
 const toPrice = priceWindow.filter((p) => p.sheet !== 'invBullion' || p.catalogNumber);
 let added = 0, pcgsFilled = 0;
 const checks = new Map();                         // id -> [notes from the PCGS cert]
@@ -149,7 +164,7 @@ for (const p of toPrice) {
   if (wantCdn && cdnRefused) r.cdnNote = 'CDN refused the keys';
   else if (wantCdn) {
     try {
-      const c = await cdn.price(p);
+      const c = await cdn.price({ ...p, isCac: p.cac });
       r.cdn = c && c.plain || c?.cac ? c : null;
       r.cdnOn = today; r.cdnDaysLate = todayNum - p.day;
       r.cdnNote = r.cdn ? null : c?.note ?? (p.gradeNumber ? (p.catalogNumber || p.frNumber ? 'CDN has no price' : 'no PCGS #') : 'no grade');
@@ -184,12 +199,12 @@ if (!PLAN) {
   fs.mkdirSync(intakeDir, { recursive: true });
   fs.writeFileSync(intakeFile, JSON.stringify(intake, null, 1));
   const cols = ['id', 'purchaseDate', 'cdnOn', 'cdnDaysLate', 'description', 'company', 'grade', 'cac', 'consign', 'cost', 'list', 'dealID',
-    'cpg', 'grey', 'blueBook', 'cacRowUsed', 'cpgPlain', 'greyPlain', 'cpgCac', 'greyCac', 'cdnNote', 'pcgsOn', 'pcgsDaysLate', 'pcgsGuide', 'pcgsNo', 'pcgsGrade', 'pcgsNote'];
+    'cpg', 'grey', 'blueBook', 'cacRowUsed', 'cpgPlain', 'greyPlain', 'cpgCac', 'greyCac', 'cdnNote', 'pcgsOn', 'pcgsDaysLate', 'pcgsGuide', 'cacGuide', 'pcgsNo', 'pcgsGrade', 'pcgsNote'];
   const flat = (r) => {
-    const use = r.cdn ? (r.cdn.useCac ? r.cdn.cac : r.cdn.plain ?? r.cdn.cac) : null;
+    const use = cdnUse(r);
     return { ...r, cpg: use?.cpg, grey: use?.grey, blueBook: use?.blueBook, cacRowUsed: r.cdn?.useCac ?? null,
       cpgPlain: r.cdn?.plain?.cpg, greyPlain: r.cdn?.plain?.grey, cpgCac: r.cdn?.cac?.cpg, greyCac: r.cdn?.cac?.grey,
-      pcgsGuide: r.pcgs?.guide, pcgsNo: r.pcgs?.pcgsNo, pcgsGrade: r.pcgs?.grade };
+      pcgsGuide: r.pcgs?.guide, cacGuide: r.cac ? r.cdn?.cac?.cpg : null, pcgsNo: r.pcgs?.pcgsNo, pcgsGrade: r.pcgs?.grade };
   };
   const cell = (v) => (v == null ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
   const rows = Object.values(intake).sort((a, b) => (a.purchaseDate < b.purchaseDate ? -1 : 1)).map(flat);
@@ -205,8 +220,8 @@ if (pcgsRefused) console.log(`  ! ${pcgsRefused}: no PCGS price guide or cert ch
   + ` engine/.env (PCGS_API_TOKEN); the next run fills the PCGS guide in for these coins.`);
 for (const p of recent) {
   const r = intake[p.id]; if (!r) continue;
-  const use = r.cdn ? (r.cdn.useCac ? r.cdn.cac : r.cdn.plain ?? r.cdn.cac) : null;
-  const vals = use ? `CPG ${$(use.cpg) || '-'}  Grey ${$(use.grey) || '-'}${r.cdn.useCac ? ' (CAC row)' : ''}` : r.cdnNote;
+  const use = cdnUse(r);
+  const vals = use ? `CPG ${$(use.cpg) || '-'}  Grey ${$(use.grey) || '-'}${r.cdn.useCac ? ' (CAC row = CAC guide)' : ''}` : r.cdnNote;
   const pcgs = r.pcgs?.guide ? `  PCGS guide ${$(r.pcgs.guide)}` : '';
   console.log(`  ${p.id.padEnd(12)} ${p.description.slice(0, 44).padEnd(44)} cost ${$(p.cost).padStart(8)}  ${vals}${pcgs}`);
 }

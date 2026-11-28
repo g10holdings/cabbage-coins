@@ -136,6 +136,58 @@ export function samePerson(a, b) {
   return ga != null && ga === groupOf(b);
 }
 
+/** Letters to add, drop or change to turn one string into the other. */
+function editDistance(a, b) {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/**
+ * Names to watch: a name on a recent row (day >= since) that isn't spelled the way it was before. Two kinds:
+ *   'spelling' — the name rule or Tony's list says it's someone already in the workbook under another spelling;
+ *   'close'    — a near miss (1-2 letters off) the rule doesn't join: maybe a typo, maybe a different person.
+ * A name typed exactly as before, a brand-new name, and pairs on Tony's different-people list are not flagged.
+ * Returns [{ name, rows: [{ sheet, row }], kind, others: [{ name, count }] }], the most-used spelling first.
+ */
+export function namesToWatch({ sales, purchases, inflows = [], outflows = [] }, since) {
+  const skip = (n) => !n || isEbay(n) || /^(n\/?a|self|transfer|unknown|-)$/i.test(n);
+  // Customers and sellers only: money rows for coins (not hotels, shows and other expenses).
+  const money = [...inflows.filter((r) => /sale of inventory/i.test(r.category ?? '')), ...outflows.filter((r) => /^inventory$/i.test(r.category ?? ''))];
+  const all = [...sales, ...purchases, ...money].filter((r) => !skip(String(r.who ?? '').trim()));
+  const past = new Map();                                     // personKey -> { name, count } from rows before `since`
+  for (const r of all) {
+    if (r.day == null || r.day >= since) continue;
+    const k = personKey(r.who);
+    const p = past.get(k) ?? past.set(k, { name: String(r.who).trim(), count: 0 }).get(k);
+    p.count++;
+  }
+  const recent = new Map();                                   // personKey -> { name, rows }
+  for (const r of all) {
+    if (r.day == null || r.day < since) continue;
+    const k = personKey(r.who);
+    const e = recent.get(k) ?? recent.set(k, { name: String(r.who).trim(), rows: [] }).get(k);
+    e.rows.push({ sheet: r.sheet, row: r.row });
+  }
+  const out = [];
+  for (const [k, e] of recent) {
+    if (past.has(k)) continue;                                // typed exactly as before
+    const same = [], close = [];
+    for (const [pk, p] of past) {
+      if (samePerson(e.name, p.name)) same.push(p);
+      else if (!DIFFERENT.has(`${k}|${pk}`) && Math.min(k.length, pk.length) >= 6 && editDistance(k, pk) <= 2) close.push(p);
+    }
+    const byCount = (a, b) => b.count - a.count;
+    if (same.length) out.push({ ...e, kind: 'spelling', others: same.sort(byCount) });
+    else if (close.length) out.push({ ...e, kind: 'close', others: close.sort(byCount) });
+  }
+  return out;
+}
+
 // Zoho invoice lines that aren't coins. An invoice is Grading/Services only when EVERY line matches.
 const GRADING = /grading|submission|\bCAC S-|\bPCGS\b.*\bfee|\bNGC\b.*\bfee/i;
 const NON_COIN = /grading|submission|\bCAC S-|consult|handling fee|user access|subscription|\bfees?\b/i;
