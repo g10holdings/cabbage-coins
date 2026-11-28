@@ -90,6 +90,12 @@ console.log(`${recent.length} purchase row(s) in the last ${DAYS} days.\n`);
   for (const { r, number, why } of missing) {
     console.log(`  ${label(r)} ${ymd(r.day)}  ${str(r.who).padEnd(26).slice(0, 26)} ${$(money(r.amount)).padStart(11)}  ->  ${(number || '?').padEnd(12)} ${why}`);
   }
+  const waiting = res.ebayWaiting.filter((r) => (r.day ?? 0) >= since);
+  if (waiting.length) {
+    console.log(`\n  eBay sales waiting for their payout (${waiting.length}): leave the deal # blank. When eBay's payout is in`);
+    console.log('  inflows, the next run gives the payout and its sales one EB-YYMMDD number (the payout date).');
+    for (const r of waiting) console.log(`  ${label(r)} ${ymd(r.day)}  ${str(r.who).padEnd(26).slice(0, 26)} ${$(money(r.amount)).padStart(11)}`);
+  }
   const open = res.open.filter((d) => (d.day ?? 0) >= since);
   if (open.length) {
     console.log(`\n  Recent deals that don't balance yet (${open.length}):`);

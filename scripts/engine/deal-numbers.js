@@ -146,6 +146,8 @@ const money = (v) => Number(v) || 0;
 const sameMoney = (a, b) => Math.abs(money(a) - money(b)) < 0.5;
 const isTrade = (medium) => /trade/i.test(medium ?? '');
 const isEbay = (s) => /\bebay\b/i.test(s ?? '');
+// An eBay sale: paid through eBay (transactionMedium) or sold on eBay (buyerMarket).
+const ebaySale = (r) => r.sheet === 'sales' && (isEbay(r.medium) || isEbay(r.market));
 const cents = (v) => Math.round(money(v) * 100);
 // Purchases paid with foreign cash Tony had on hand (transMedium "FX Cash", logged on the FX tab, not in outflows).
 const fxPaid = (d) => d.purchases.filter((r) => /^fx\b/i.test(r.medium ?? '')).reduce((a, r) => a + money(r.amount), 0);
@@ -326,10 +328,10 @@ export function proposeDeals({ sales, purchases, inflows, outflows, zohoDocs }) 
   // 1d. eBay. Buyers pay eBay, and eBay pays Tony later in lumps ("eBay" inflows) that cover whatever sold in between,
   //     sometimes with a few dollars shifted from one payout to the next. So for eBay the deal is the PAYOUT: each
   //     payout (or 2–3 consecutive ones) + the eBay-paid sales it adds up to, to the cent. A payout can also be short by
-  //     the $21.95 store fee eBay sometimes nets out. Sales with no payout yet stay with their buyer (step 3).
+  //     the $21.95 store fee eBay sometimes nets out. A sale with no payout yet gets no number: it waits for its payout.
   const payouts = inflows.filter((r) => isEbay(r.who) && /sale of inventory/i.test(r.category ?? '') && r.day != null)
     .sort((a, b) => a.day - b.day || a.row - b.row);
-  const ebaySales = sales.filter((r) => !r.deal && isEbay(r.medium) && r.day != null);
+  const ebaySales = sales.filter((r) => !r.deal && ebaySale(r) && r.day != null);
   const perPayDay = new Map();
   for (let i = 0; i < payouts.length;) {
     let k = 1, hit = null;
@@ -370,6 +372,8 @@ export function proposeDeals({ sales, purchases, inflows, outflows, zohoDocs }) 
     if (r.transfer) { r.how = 'transfer from G10 Solutions (not a deal)'; continue; }
     // A coin Tony gave away as an owner distribution (in the ownerTransLog; no money moved): not a deal.
     if (/capital distribution/i.test(r.medium ?? '')) { r.how = 'capital distribution (not a deal)'; continue; }
+    // An eBay sale belongs to the payout that covers it (EB-YYMMDD); until that payout is in inflows, it has no number.
+    if (ebaySale(r)) { r.how = 'eBay sale: waiting for its payout'; continue; }
     // Same day + same person, however the name was typed (a shop's name on the purchase, the owner's name on the sale = a trade).
     const sameDay = dayKeys.get(r.day) ?? [];
     const key = r.day != null && personKey(r.who)
@@ -524,7 +528,7 @@ export function readSheets(file) {
     .map((r) => ({ sheet: name, row: r.__rowNum__ + 1, fixed: String(r.dealID ?? '').trim().toUpperCase(), ...map(r) }));
   return {
     sales: rows('sales', (r) => ({ id: r.inventoryID, day: toDay(r.saleDate), who: r.buyer, amount: r.saleAmount,
-      collected: r.totalCollected ?? r.saleAmount, medium: r.transactionMedium, key: String(r.inventoryID ?? '') }))
+      collected: r.totalCollected ?? r.saleAmount, medium: r.transactionMedium, market: r.buyerMarket, key: String(r.inventoryID ?? '') }))
       .filter((r) => r.id != null),
     purchases: rows('purchases', (r) => ({ id: r.inventoryID, day: toDay(r.purchaseDate), who: r.source,
       amount: r.purchaseAmount, medium: r.transMedium, transfer: r.Transfer === 'Y', key: String(r.inventoryID ?? '') }))

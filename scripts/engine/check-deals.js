@@ -51,9 +51,11 @@ export function checkDeals({ sheets, zohoDocs, today }) {
     for (let n = 1; ; n++) { const id = stem + String(n).padStart(2, '0'); if (!used.has(id)) { used.add(id); return id; } }
   };
   const missing = [];
+  const ebayWaiting = [];                                     // eBay sales whose payout isn't in inflows yet
   for (const r of all.filter((x) => !x.fixed)) {
     if (!r.deal) {
       if (/^NO MATCH/.test(r.how ?? '')) missing.push({ r, number: '', why: 'no deal found for it: type its deal # by hand' });
+      if (/^eBay sale: waiting/.test(r.how ?? '')) ebayWaiting.push(r);   // gets EB-<payout day> once the payout is in
       continue;                                               // not a deal (expense, transfer…): stays blank
     }
     const pd = proposed.get(r.deal);
@@ -113,7 +115,8 @@ export function checkDeals({ sheets, zohoDocs, today }) {
     && !deals.has(z.number) && !pairedPO.has(z.number) && (proposed.get(z.number)?.type ?? 'Coin') === 'Coin')
     .sort((a, b) => String(a.date).localeCompare(String(b.date)));
 
-  return { deals, missing, odd, open, pairs, unused, pairBalanced: pairBalanced.size, settledAcross: off.length - open.length, nextToday: today != null ? nextFree(today) : null };
+  ebayWaiting.sort((a, b) => (a.day ?? 0) - (b.day ?? 0) || a.row - b.row);
+  return { deals, missing, ebayWaiting, odd, open, pairs, unused, pairBalanced: pairBalanced.size, settledAcross: off.length - open.length, nextToday: today != null ? nextFree(today) : null };
 }
 
 function main() {
@@ -134,6 +137,11 @@ function main() {
   if (!res.missing.length) console.log('  none');
   for (const { r, number, why } of res.missing.sort((a, b) => (a.r.day ?? 0) - (b.r.day ?? 0))) {
     console.log(`  ${label(r)} ${when(r.day)}  ${String(r.who ?? '').padEnd(28).slice(0, 28)} ${$(money(r.amount)).padStart(11)}  ->  ${(number || '?').padEnd(12)} ${why}`);
+  }
+
+  if (res.ebayWaiting.length) {
+    console.log(`\neBay SALES WAITING FOR THEIR PAYOUT (${res.ebayWaiting.length}): leave the deal # blank until the eBay payout is in inflows`);
+    for (const r of res.ebayWaiting) console.log(`  ${label(r)} ${when(r.day)}  ${String(r.who ?? '').padEnd(28).slice(0, 28)} ${$(money(r.amount)).padStart(11)}`);
   }
 
   console.log(`\nDEAL #s THAT LOOK MISTYPED (${res.odd.length})`);

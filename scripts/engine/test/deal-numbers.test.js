@@ -240,7 +240,12 @@ test('eBay: each payout (or 2-3 in a row) is one deal with the eBay sales it add
   assert.equal(deals.get('EB-260322').off, 0);
   assert.equal(sales[4].deal, 'EB-260328');
   assert.equal(deals.get('EB-260328').off, 21.95);                                             // shows as the fee
-  assert.match(sales[5].deal, /^D-/);                                                          // waits with its buyer
+  assert.equal(sales[5].deal, undefined);                                                      // no number until its payout
+  assert.match(sales[5].how, /waiting for its payout/);
+  // Sold on eBay (buyerMarket) though paid another way: still waits for a payout, never a made-up D- number.
+  const other = { sheet: 'sales', row: 8, id: '70000008', day: toDay('2026-03-30'), who: 'Gil Hart', amount: 50, collected: 50, medium: null, market: 'ebay' };
+  proposeDeals({ sales: [other], purchases: [], inflows: [], outflows: [], zohoDocs: [] });
+  assert.equal(other.deal, undefined);
 });
 
 test('one charge to eBay can pay for coins from two eBay sellers', () => {
