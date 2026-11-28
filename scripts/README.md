@@ -33,6 +33,7 @@ the cert #**, e.g. `1895-O-10-Dollar-MS62-59080489`. The rest of the name can be
 
 | Step | Double-click | What happens |
 |---|---|---|
+| 0 | `0_New-Purchases` | After entering new purchases (purchases tab, copied to inventory/invBullion, Zoho PO or invoice saved): the **deal # to type** on each new row and the deals whose payment isn't entered yet; saves **CPG, Grey and the PCGS price guide as of the buy date** to `Analytics\Intake` (each coin once, retried until CDN/PCGS answer); checks each row against its PCGS cert and flags odd items (ingots, ancients, world coins, coin sizes photo prep doesn't know, new types for the alt-text table). Changes nothing in the workbook. |
 | 1 | `1_Prep-Photos` | Renames each folder from the workbook (and stops if the name and cert disagree), crops and turns the camera shots, opens a window to check each coin's edge, and writes the 4 website photos `-1` to `-4`. |
 | 2 | `2_Import-Listings` | Shows the new listings (Website = R coins) and whether each one's photos are ready, then asks. Yes: it creates the drafts, puts the 4 photos on each, and fills in PCGS population. |
 | 3 | `3_Choose-Captions` | Suggests captions from the photos; you pick or write your own in the browser. |

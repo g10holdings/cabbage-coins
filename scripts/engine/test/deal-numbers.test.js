@@ -1,7 +1,7 @@
 // Deal numbers (deal-numbers.js): how sales, purchases and money rows are tied to one deal.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { toDay, ymd, normId, baseId, certsIn, samePerson, setSamePeople, setDealLinks, proposeDeals, tradePairs } from '../deal-numbers.js';
+import { toDay, ymd, normId, baseId, certsIn, samePerson, setSamePeople, setDifferentPeople, setDealLinks, proposeDeals, tradePairs } from '../deal-numbers.js';
 
 test('dates from Excel serials and Zoho strings land on the same day', () => {
   assert.equal(toDay(46335), toDay('2026-11-09'));          // Excel serial 46335 = 2026-11-09
@@ -27,6 +27,16 @@ test("same person: Tony's same-people list (two first names, one person)", () =>
     assert.ok(samePerson('Rick Vance', 'Monroe Vance'));                                       // nickname still works
     assert.ok(!samePerson('Richard Vance', 'Andrew Vance'));
   } finally { setSamePeople([]); }
+});
+
+test("different people: Tony's list beats the name rule (two people at one shop)", () => {
+  assert.ok(samePerson('Larkspur Coins (Nate)', 'Larkspur Coins (Omar)'));                  // the shop name matches
+  setDifferentPeople([['Larkspur Coins (Nate)', 'Larkspur Coins (Omar)']]);
+  try {
+    assert.ok(!samePerson('Larkspur Coins (Nate)', 'Larkspur Coins (Omar)'));
+    assert.ok(!samePerson('larkspur coins (omar)', 'Larkspur Coins (Nate)'));               // either order, any case
+    assert.ok(samePerson('Larkspur Coins (Nate)', 'Larkspur Coins'));                       // other pairs unchanged
+  } finally { setDifferentPeople([]); }
 });
 
 test('same person: middle initials, "&" vs "and", an extra LLC', () => {

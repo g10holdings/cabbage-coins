@@ -80,9 +80,21 @@ function aliases(name) {
     .filter((a) => a.length && !a.every((w) => GENERIC.has(w)));
 }
 
+/** At most one letter added, dropped or changed ("eric"/"erik", "nicholas"/"nicolas"). */
+function oneEdit(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0; while (i < a.length && a[i] === b[i]) i++;
+  const [s, l] = a.length <= b.length ? [a, b] : [b, a];
+  return s.length === l.length ? s.slice(i + 1) === l.slice(i + 1) : s.slice(i) === l.slice(i + 1);
+}
+
 function sameAlias(x, y) {
   if (x.join(' ') === y.join(' ') || x.join('') === y.join('')) return true;           // "LibertyBellCoins"
-  if (x.length >= 2 && y.length >= 2 && x.at(-1) === y.at(-1) && x[0][0] === y[0][0]) return true;   // middle initial
+  // Same last word, first word a typo ("Brian"/"Bryan") or initials ("JT Varn"). The shared last word must be a real
+  // name: a shop word like "Coin" made "Sam's Coins" = "Hilltop Coin" = "Pete Lark (Ridge Coin)" one seller; and two
+  // different first names ("Ann Wu", "Amy Wu") are two people.
+  if (x.length >= 2 && y.length >= 2 && x.at(-1) === y.at(-1) && !GENERIC.has(x.at(-1)) && x[0][0] === y[0][0]
+    && (x[0].length <= 2 || y[0].length <= 2 || oneEdit(x[0], y[0]))) return true;
   const [s, l] = x.length <= y.length ? [x, y] : [y, x];
   if (s.length >= 2 && s.every((w) => l.includes(w))) return true;                    // an extra word ("LLC", a city)
   // initials: "MVRC" = Mill Valley Rare Coin
@@ -101,8 +113,23 @@ export function setSamePeople(groups) {
 }
 const groupOf = (name) => aliases(name).map((a) => SAME_GROUP.get(a.join(' '))).find((g) => g != null);
 
-/** Same person or business, however it was typed (see aliases / sameAlias, plus Tony's same-people list). */
+// Name pairs Tony says are two people though the name rule matches them ("Shop (Nick)" / "Shop (Owen)"). Kept in the
+// gitignored .zoho/different-people.json as [["name", "other name"], …]; it beats the rule and the same-people list.
+let DIFFERENT = new Set();
+export function setDifferentPeople(pairs) {
+  DIFFERENT = new Set(pairs.flatMap(([a, b]) => [`${personKey(a)}|${personKey(b)}`, `${personKey(b)}|${personKey(a)}`]));
+}
+
+/** Tony's same-people and different-people lists from .zoho (both gitignored). */
+export function loadPeopleLists(dir = ZOHO_DIR) {
+  const read = (f) => (fs.existsSync(path.join(dir, f)) ? JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')) : []);
+  setSamePeople(read('same-people.json'));
+  setDifferentPeople(read('different-people.json'));
+}
+
+/** Same person or business, however it was typed (see aliases / sameAlias, plus Tony's same/different-people lists). */
 export function samePerson(a, b) {
+  if (DIFFERENT.has(`${personKey(a)}|${personKey(b)}`)) return false;
   const xs = aliases(a), ys = aliases(b);
   if (xs.some((x) => ys.some((y) => sameAlias(x, y)))) return true;
   const ga = groupOf(a);
@@ -512,8 +539,7 @@ export function readSheets(file) {
 
 /** The workbook's four tables plus the saved Zoho records, with the same-people and links lists loaded. */
 export function loadInputs(file) {
-  const samePath = path.join(ZOHO_DIR, 'same-people.json');
-  if (fs.existsSync(samePath)) setSamePeople(JSON.parse(fs.readFileSync(samePath, 'utf8')));
+  loadPeopleLists();
   const linksPath = path.join(ZOHO_DIR, 'deal-links.json');
   if (fs.existsSync(linksPath)) setDealLinks(JSON.parse(fs.readFileSync(linksPath, 'utf8')));
   const sheets = readSheets(file);

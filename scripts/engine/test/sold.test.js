@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { workbookSales } from '../sold.js';
-import { coinKey, folderDenomination, matchByName } from '../file-photos.js';
+import { coinKey, folderDenomination, matchByName, noCertListingFor } from '../file-photos.js';
 
 const row = (inventoryID, itemDescription, Status) => ({ inventoryID, itemDescription, Status });
 
@@ -55,4 +55,15 @@ test('a cert-less folder is filed as sold only when the match is clear', () => {
   assert.equal(matchByName('1916D-Barber-Quarter-PCGS-MS66-CAC', coins).sold, false);   // tie with a live coin: stays
   assert.ok(matchByName('1909S_1C_P65CAC', coins).ambiguous);                      // tie, neither live: named, stays
   assert.equal(matchByName('1950-Something-MS65', coins), null);
+});
+
+test('an ingot folder ("<name>-<workbook ID>") finds its no-cert listing through the workbook row', () => {
+  const rows = [row('SF_632', '6.32 oz Mint of the United States at San Francisco 999.5 Fine', 'Active'), row('12345678', '1881-S $1 Morgan PCGS MS65', 'Active')];
+  const listings = [{ name: '6.32 oz Mint of the United States at San Francisco 999.5 Fine', gradenumber: 'N/A', photos: 4 },
+    { name: '9.99 ozs Mint of the United States at San Francisco (Type 2) 999.75 Fine #535', gradenumber: 'N/A', photos: 8 }];
+  const l = noCertListingFor('6.32-oz-Mint-of-the-United-States-at-San-Francisco-999.5-Fine-SF_632', listings, rows);
+  assert.equal(l?.name, listings[0].name);
+  assert.equal(l?.gradenumber, 'SF_632');
+  assert.equal(noCertListingFor('9.99-ozs-Mint-SF_999', listings, rows), null);                 // no workbook row
+  assert.equal(noCertListingFor('1881-S-Morgan-12345678', listings, rows), null);                // a coin: not here
 });

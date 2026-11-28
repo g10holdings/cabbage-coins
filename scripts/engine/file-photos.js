@@ -93,6 +93,18 @@ export function matchByName(folder, coins) {
 
 // ---------------------------------------------------------------------------
 
+/**
+ * A listing with no cert on the site (an ingot: Grade Number "N/A") for a folder named "<name>-<workbook ID>"
+ * ("…-SF_632"): the workbook row with that ID, then the published listing whose name is that row's description.
+ * Returned with the workbook ID as its gradenumber, so the folder's photo names split off the same way.
+ */
+export function noCertListingFor(folder, listings, rows) {
+  const row = rows.find((r) => r.inventoryID != null && hasCert(r.inventoryID) && splitCert(folder, String(r.inventoryID).trim()) != null);
+  if (!row) return null;
+  const l = listings.find((x) => !hasCert(x.gradenumber) && nameKey(x.name) === nameKey(row.itemDescription));
+  return l ? { ...l, gradenumber: String(row.inventoryID).trim() } : null;
+}
+
 async function main() {
   const { rows } = readInventory();
   const soldInWorkbook = workbookSales(rows);
@@ -100,7 +112,8 @@ async function main() {
     {name, sold, gradenumber, "photos": count(coalesce(imagesGallery, [])) + select(defined(image.asset) => 1, 0)}`);
   const isSold = (l) => !!l.sold || soldInWorkbook(l);
   const listings = all.filter((l) => hasCert(l.gradenumber));
-  const certFor = (folder) => listings.find((l) => splitCert(folder, l.gradenumber) != null);
+  const certFor = (folder) => listings.find((l) => splitCert(folder, l.gradenumber) != null)
+    ?? noCertListingFor(folder, all, rows);
 
   // Every coin the workbook knows, sold or not (a sold coin's listing may have been deleted since).
   const coins = [];
