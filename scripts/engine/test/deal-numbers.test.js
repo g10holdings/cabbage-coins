@@ -378,3 +378,15 @@ test('names to watch: a recent name spelled differently than before, or 1-2 lett
   ]);
   assert.deepEqual(w[0].rows, [{ sheet: 'sales', row: 10 }]);
 });
+
+test('a consignment has no deal # until it sells; once sold, it waits for the consignor\'s PO (never a made-up D- number)', () => {
+  const buy = (row, id, date) => ({ sheet: 'purchases', row, id, day: toDay(date), who: 'Iris Kent', amount: 0, medium: null, consign: true });
+  const unsold = buy(2, '81112222', '2026-11-01'), sold = buy(3, '81113333', '2026-11-01');
+  const sales = [{ sheet: 'sales', row: 9, id: '81113333', day: toDay('2026-11-20'), who: 'Omar Bell', amount: 900, collected: 900, medium: 'Cash' }];
+  proposeDeals({ sales, purchases: [unsold, sold], inflows: [], outflows: [], zohoDocs: [] });
+  assert.equal(unsold.deal, undefined);
+  assert.match(unsold.how, /gets its PO # when it sells/);
+  assert.equal(sold.deal, undefined);
+  assert.match(sold.how, /consignment sold: make the consignor's PO/);
+  assert.match(sales[0].deal, /^D-/);                                                       // the sale itself is a deal
+});

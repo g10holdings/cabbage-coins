@@ -426,6 +426,13 @@ export function proposeDeals({ sales, purchases, inflows, outflows, zohoDocs }) 
     if (/capital distribution/i.test(r.medium ?? '')) { r.how = 'capital distribution (not a deal)'; continue; }
     // An eBay sale belongs to the payout that covers it (EB-YYMMDD); until that payout is in inflows, it has no number.
     if (ebaySale(r)) { r.how = 'eBay sale: waiting for its payout'; continue; }
+    // A consignment (Consign = Y) is paid out when it sells, on a Zoho PO to the consignor: that PO # is its deal #.
+    // Until then there's no number (nothing to balance); once sold, the PO is what's missing.
+    if (r.sheet === 'purchases' && r.consign) {
+      const sold = sales.some((s) => baseId(s.id) === baseId(r.id) && (s.day ?? 0) >= (r.day ?? 0));
+      r.how = sold ? 'consignment sold: make the consignor\'s PO (its number is the deal #)' : 'consignment: gets its PO # when it sells';
+      continue;
+    }
     // Same day + same person, however the name was typed (a shop's name on the purchase, the owner's name on the sale = a trade).
     const sameDay = dayKeys.get(r.day) ?? [];
     const key = r.day != null && personKey(r.who)
@@ -583,7 +590,7 @@ export function readSheets(file) {
       collected: r.totalCollected ?? r.saleAmount, medium: r.transactionMedium, market: r.buyerMarket, key: String(r.inventoryID ?? '') }))
       .filter((r) => r.id != null),
     purchases: rows('purchases', (r) => ({ id: r.inventoryID, day: toDay(r.purchaseDate), who: r.source,
-      amount: r.purchaseAmount, medium: r.transMedium, transfer: r.Transfer === 'Y', key: String(r.inventoryID ?? '') }))
+      amount: r.purchaseAmount, medium: r.transMedium, transfer: r.Transfer === 'Y', consign: /^y/i.test(String(r.Consign ?? '').trim()), key: String(r.inventoryID ?? '') }))
       .filter((r) => r.id != null),
     inflows: rows('inflows', (r) => ({ id: r.inventoryID, day: toDay(r.inflowDate), who: r.inflowCounterparty,
       amount: r.inflowAmount, category: r.inflowCategory, comment: r.inflowComment, key: `${r.inflowCounterparty ?? ''}|${r.inflowAmount ?? ''}` })),

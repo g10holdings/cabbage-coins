@@ -58,5 +58,7 @@ export function cdnClient({ today = new Date().toLocaleDateString('en-CA'), fetc
   }
 
   const save = () => fs.writeFileSync(cacheFile, JSON.stringify(cache));
-  return { ask, price, save, calls: () => calls };
+  /** Today's cached answer for a request, if asked already (no call). */
+  const cached = (q) => cache[q];
+  return { ask, price, save, cached, calls: () => calls };
 }

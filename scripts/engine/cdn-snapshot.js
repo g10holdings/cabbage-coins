@@ -22,23 +22,22 @@ import process from 'node:process';
 import XLSX from 'xlsx';
 import { settings } from './settings.js';
 import { readInventory, readWorkbookSheets, gradeOf, pcgsOf, companyOf } from './workbook.js';
+import { cdnClient } from './cdn.js';
 
 const RECENT_DAYS = 61;   // a coin bought within this many days gets CDN Grey as its "when bought" baseline
 
-const API = 'https://cpgpublicapiv2.greysheet.com/api/GetPricingRequest';
 const OLD_SHEET = 'G10Solutions_purchases';
 const PLAN_ONLY = process.argv.includes('--plan');
 const ACTIVE_ONLY = process.argv.includes('--active');
 
-const key = process.env.CDN_API_KEY;
-const token = process.env.CDN_API_TOKEN;
-if (!PLAN_ONLY && (!key || !token)) throw new Error('CDN_API_KEY / CDN_API_TOKEN missing from engine/.env');
+if (!PLAN_ONLY && (!process.env.CDN_API_KEY || !process.env.CDN_API_TOKEN)) throw new Error('CDN_API_KEY / CDN_API_TOKEN missing from engine/.env');
 
 const today = new Date().toLocaleDateString('en-CA');   // YYYY-MM-DD, local time
 const outDir = path.join(settings.analytics, 'CDN');
 fs.mkdirSync(outDir, { recursive: true });
-const cacheFile = path.join(outDir, `cache-${today}.json`);
-const cache = fs.existsSync(cacheFile) ? JSON.parse(fs.readFileSync(cacheFile, 'utf8')) : {};
+// The CDN connection (keys, ApiLevel=Advanced, the day's cache file) is shared with 0_New-Purchases: cdn.js.
+const cdn = cdnClient({ today });
+const cached = (q) => cdn.cached(q);
 
 // ---------------------------------------------------------------------------
 // Rows -> items
@@ -116,21 +115,14 @@ function requestsFor(it) {
   return [];
 }
 
-let calls = 0;
 async function ask(q) {
-  if (q in cache) return cache[q];
-  calls++;
-  const res = await fetch(`${API}?${q}&ApiLevel=Advanced`, { headers: { 'x-api-key': key, 'x-api-token': token, Accept: 'application/json' } });
-  if (!res.ok) throw new Error(`CDN ${res.status} for ${q}`);
-  const b = await res.json();
-  if (b.PermitAccess === false) throw new Error(`CDN refused: ${b.AccessDeniedMessage}`);
-  cache[q] = { at: new Date().toISOString(), Data: b.Data ?? [] };
-  if (calls % 25 === 0) fs.writeFileSync(cacheFile, JSON.stringify(cache));
-  return cache[q];
+  const a = await cdn.ask(q);
+  if (cdn.calls() % 25 === 0) cdn.save();                  // a long run keeps what it has if it stops
+  return a;
 }
 
 const wanted = [...new Set(items.flatMap((it) => requestsFor(it).slice(0, 1)))];
-const notCached = wanted.filter((q) => !(q in cache));
+const notCached = wanted.filter((q) => !cached(q));
 console.log(`\n${wanted.length} distinct coin+grade requests; ${notCached.length} not yet asked today.`);
 if (PLAN_ONLY) process.exit(0);
 
@@ -142,10 +134,10 @@ for (let i = 0; i < notCached.length; i += 4) {
 // fallbacks (catalog # when the designation # found nothing)
 for (const it of items) {
   const qs = requestsFor(it);
-  if (qs.length > 1 && !(cache[qs[0]]?.Data?.length)) await ask(qs[1]);
+  if (qs.length > 1 && !(cached(qs[0])?.Data?.length)) await ask(qs[1]);
 }
-fs.writeFileSync(cacheFile, JSON.stringify(cache));
-console.log(`\n${calls} CDN calls made this run.`);
+cdn.save();
+console.log(`\n${cdn.calls()} CDN calls made this run.`);
 
 // ---------------------------------------------------------------------------
 // Snapshot
@@ -156,9 +148,9 @@ const yearOf = (s) => (/\b(1[6-9]\d\d|20\d\d)\b/.exec(s) || [])[1] ?? null;
 
 for (const it of items) {
   it.cdn = null;
-  const q = requestsFor(it).find((r) => cache[r]?.Data?.length);
+  const q = requestsFor(it).find((r) => cached(r)?.Data?.length);
   if (!q) { it.match = it.plan.startsWith('by') ? 'CDN has no price' : it.plan; continue; }
-  const d = cache[q].Data;
+  const d = cached(q).Data;
   const coin = d[0];
   const rows = (coin.PricingData ?? []).filter((p) => Number(p.Grade) === it.gradeNumber);
   const row = rows.find((p) => Boolean(p.IsCac) === it.isCac) ?? rows.find((p) => !p.IsCac) ?? null;

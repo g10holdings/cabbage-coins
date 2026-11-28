@@ -52,10 +52,12 @@ export function checkDeals({ sheets, zohoDocs, today }) {
   };
   const missing = [];
   const ebayWaiting = [];                                     // eBay sales whose payout isn't in inflows yet
+  const consignWaiting = [];                                  // consignments: no deal # until sold (then the consignor's PO)
   for (const r of all.filter((x) => !x.fixed)) {
     if (!r.deal) {
       if (/^NO MATCH/.test(r.how ?? '')) missing.push({ r, number: '', why: 'no deal found for it: type its deal # by hand' });
       if (/^eBay sale: waiting/.test(r.how ?? '')) ebayWaiting.push(r);   // gets EB-<payout day> once the payout is in
+      if (/^consignment/.test(r.how ?? '')) consignWaiting.push(Object.assign(r, { sold: /sold/.test(r.how) }));
       continue;                                               // not a deal (expense, transfer…): stays blank
     }
     const pd = proposed.get(r.deal);
@@ -116,7 +118,8 @@ export function checkDeals({ sheets, zohoDocs, today }) {
     .sort((a, b) => String(a.date).localeCompare(String(b.date)));
 
   ebayWaiting.sort((a, b) => (a.day ?? 0) - (b.day ?? 0) || a.row - b.row);
-  return { deals, missing, ebayWaiting, odd, open, pairs, unused, pairBalanced: pairBalanced.size, settledAcross: off.length - open.length, nextToday: today != null ? nextFree(today) : null };
+  consignWaiting.sort((a, b) => Number(b.sold) - Number(a.sold) || (a.day ?? 0) - (b.day ?? 0));
+  return { deals, missing, ebayWaiting, consignWaiting, odd, open, pairs, unused, pairBalanced: pairBalanced.size, settledAcross: off.length - open.length, nextToday: today != null ? nextFree(today) : null };
 }
 
 function main() {
@@ -143,6 +146,14 @@ function main() {
     console.log(`\neBay SALES WAITING FOR THEIR PAYOUT (${res.ebayWaiting.length}): leave the deal # blank until the eBay payout is in inflows`);
     for (const r of res.ebayWaiting) console.log(`  ${label(r)} ${when(r.day)}  ${String(r.who ?? '').padEnd(28).slice(0, 28)} ${$(money(r.amount)).padStart(11)}`);
   }
+
+  const soldC = res.consignWaiting.filter((r) => r.sold);
+  if (soldC.length) {
+    console.log(`\nCONSIGNMENTS SOLD, NO PO YET (${soldC.length}): make the consignor's PO in Zoho; its number is the deal # for this row and the payout`);
+    for (const r of soldC) console.log(`  ${label(r)} ${when(r.day)}  ${String(r.who ?? '').padEnd(28).slice(0, 28)}  ${r.id}`);
+  }
+  const unsoldC = res.consignWaiting.length - soldC.length;
+  if (unsoldC) console.log(`\n${unsoldC} unsold consignment row(s) have no deal # yet, as they should: each gets its PO # when it sells.`);
 
   console.log(`\nDEAL #s THAT LOOK MISTYPED (${res.odd.length})`);
   if (!res.odd.length) console.log('  none');

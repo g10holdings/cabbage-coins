@@ -90,6 +90,12 @@ console.log(`${recent.length} purchase row(s) in the last ${DAYS} days.\n`);
   for (const { r, number, why } of missing) {
     console.log(`  ${label(r)} ${ymd(r.day)}  ${str(r.who).padEnd(26).slice(0, 26)} ${$(money(r.amount)).padStart(11)}  ->  ${(number || '?').padEnd(12)} ${why}`);
   }
+  const consign = res.consignWaiting.filter((r) => r.sold || (r.day ?? 0) >= since);
+  if (consign.length) {
+    console.log(`\n  Consignments (${consign.length}): no deal # until sold. When one sells, make the consignor's PO in Zoho; its number goes on`);
+    console.log('  the purchases row and the payout (outflows).');
+    for (const r of consign) console.log(`  ${label(r)} ${ymd(r.day)}  ${str(r.who).padEnd(26).slice(0, 26)} ${String(r.id).padEnd(12)} ${r.sold ? 'SOLD: make the PO now' : 'unsold: leave blank'}`);
+  }
   const waiting = res.ebayWaiting.filter((r) => (r.day ?? 0) >= since);
   if (waiting.length) {
     console.log(`\n  eBay sales waiting for their payout (${waiting.length}): leave the deal # blank. When eBay's payout is in`);
