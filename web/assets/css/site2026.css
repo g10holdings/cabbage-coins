@@ -739,6 +739,7 @@ iframe.cc26-video--playing { border: 1px solid var(--line); cursor: auto; }
 .cc26-linfo__actions .cc26-btn { gap: 8px; }
 .cc26-linfo__actions > .cc26-btn--gold { flex: 1 1 160px; }
 .cc26-linfo__soldnote { margin: 8px 0 0; }
+.cc26-linfo__fine { margin: 12px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--muted); }
 .cc26-share { position: relative; }
 .cc26-share__menu { position: absolute; z-index: 20; top: calc(100% + 8px); left: 0; min-width: 190px; background: var(--panel); border: 1px solid var(--line-3); padding: 6px; display: flex; flex-direction: column; }
 .cc26 .cc26-share__menu a, .cc26-share__menu button { display: block; padding: 10px 12px; color: var(--text); text-decoration: none; background: none; border: none; text-align: left; font: inherit; font-size: 15px; cursor: pointer; }

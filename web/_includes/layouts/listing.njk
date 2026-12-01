@@ -99,6 +99,7 @@ parent: Inventory
                         <span>Have one of these to sell?</span>
                     </a>
                 </div>
+                {% if not listing.sold %}<p class="cc26-linfo__fine">Price includes fully insured shipping to the lower 48 states. A sale is confirmed when Tony sends your invoice. Prices and availability can change, and errors will be corrected.</p>{% endif %}
                 {% if listing.sold %}<p class="cc26-muted cc26-linfo__soldnote">This coin has sold. Join the list with your want list and Tony will reach out when a similar coin comes in.</p>{% endif %}
 
                 {# PCGS population: unsold PCGS listings that have it saved (scripts/engine/fill-pcgs-pop.js). #}
