@@ -34,6 +34,7 @@ import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { createClient } from '@sanity/client';
 import slugify from 'slugify';
+import { createRequire } from 'node:module';
 import { slabsFirst } from './photo-order.js';
 import { askYes } from './ask.js';
 import { settings } from './settings.js';
@@ -68,9 +69,8 @@ const gradeOf = (g) => String(g ?? '').replace(/\b(CAC|OGH|CACG)\b/g, '').replac
   .replace(/^([A-Z]+\d+\+?) (?=[A-Z]+$)/, '$1')
   .replace(/^([A-Z]+)0(?=\d)/, '$1');
 const certOf = (n) => String(n ?? '').trim().replace(/_\d+$/, '').replace(/\D/g, '');
-// The page's URL, made exactly the way the site's "slug" filter makes it (web/.eleventy.js): keep the two in step.
-const pageSlug = (s) => slugify(s.replace('.', '-'), { replacement: '-', remove: /[&,+()$~%.'":*?<>{}]/g, lower: true })
-  .replace('dollar', 'usd');
+// The page's URL: the site's own rule (web/utils/listingSlug.js, shared so the two can't drift apart).
+const { pageSlug } = createRequire(import.meta.url)('../../web/utils/listingSlug.js')(slugify);
 const money = (n) => `$${Number(n).toLocaleString()}`;
 
 /** The feed: one item per unsold listing CAC can take, plus why the others were left out. */

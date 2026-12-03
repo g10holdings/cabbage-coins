@@ -34,6 +34,7 @@ import process from 'node:process';
 import readline from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import slugify from 'slugify';
+import { createRequire } from 'node:module';
 import { settings, sanity } from './settings.js';
 import { readInventory, certKey, nameKey, hasCert, denominationOf } from './workbook.js';
 import { startBuild } from './site-sold.js';
@@ -74,11 +75,10 @@ export function videoTitle(row) {
   return (name.length + tail.length > 100 ? name.slice(0, 100 - tail.length).trimEnd() : name) + tail;
 }
 
-/** The site's own listing address (same rule as the "slug" filter in web/.eleventy.js). */
+/** The site's own listing address (web/utils/listingSlug.js, the same file the site build uses). */
+const { pageSlug } = createRequire(import.meta.url)('../../web/utils/listingSlug.js')(slugify);
 export function listingUrl(slug) {
-  const s = slugify(String(slug).replace('.', '-'), { replacement: '-', remove: /[&,+()$~%.'":*?<>{}]/g, lower: true })
-    .replace('dollar', 'usd');
-  return `${SITE}/listings/${s}/`;
+  return `${SITE}/listings/${pageSlug(slug)}/`;
 }
 
 const WORDINGS = [

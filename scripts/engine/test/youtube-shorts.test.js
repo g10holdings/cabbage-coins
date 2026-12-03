@@ -45,7 +45,7 @@ test('tags: 5–6, coin first, general ones last', () => {
 
 test('the description links the coin\'s own listing page and gives the email', () => {
   const url = listingUrl('1889-cc-usd1-morgan-silver-dollar-pcgs-xf40');
-  assert.equal(url, 'https://cabbagecoins.com/listings/1889-cc-usd1-morgan-silver-usd-pcgs-xf40/');
+  assert.equal(url, 'https://cabbagecoins.com/listings/1889-cc-1-morgan-silver-dollar-pcgs-xf40/');
   const d = videoDescription(coin('45673714_2', '1889-CC $1 Morgan Silver Dollar PCGS XF40'), url);
   assert.match(d, /1889-CC Morgan Silver Dollar PCGS XF40/);
   assert.ok(d.includes(url));

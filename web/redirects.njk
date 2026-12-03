@@ -1,0 +1,20 @@
+---
+permalink: _redirects
+eleventyExcludeFromCollections: true
+---
+# Netlify redirects. Built from this template (web/redirects.njk) on every site build.
+# Old Collector Services address -> Consignment page (renamed 2026-11-19)
+/collectorservices   /consignment/   301
+/collectorservices/  /consignment/   301
+# Listing addresses from before 2026-12 ("1921-usd1-peace-usd-...") -> today's ("1921-1-peace-dollar-..."): every
+# listing whose address changed, sold coins too, so old links and search results land on the right page.
+# The two rules come from utils/listingSlug.js.
+{% for l in listings_newest -%}
+{%- if l.slug and l.slug.current -%}
+{%- set o = l.slug.current | oldSlug -%}{%- set n = l.slug.current | slug -%}
+{%- if o != n %}
+/listings/{{ o }}/  /listings/{{ n }}/  301
+/listings/{{ o }}   /listings/{{ n }}/  301
+{%- endif -%}
+{%- endif -%}
+{%- endfor %}

@@ -8,7 +8,6 @@ module.exports = function(eleventyConfig) {
   eleventyConfig.addPlugin(eleventyNavigationPlugin)
   
   eleventyConfig.addPassthroughCopy('assets')
-  eleventyConfig.addPassthroughCopy('_redirects')
 
   // https://www.11ty.io/docs/quicktips/inline-css/
   eleventyConfig.addFilter("cssmin", function(code) {
@@ -74,17 +73,62 @@ module.exports = function(eleventyConfig) {
     return allItems
   });
 
-  const slugify = require("slugify");
-  eleventyConfig.addFilter("slug", (input) => {
-    const options = {
-      replacement: "-",
-      remove: /[&,+()$~%.'":*?<>{}]/g,
-      lower: true
-    };
-    var inputNoPeriods = input.replace(".","-")
-    var slugInput = slugify(inputNoPeriods, options);
-    var finalSlug = slugInput.replace("dollar", "usd");
-    return finalSlug;
+  // A listing's address from its Studio slug (utils/listingSlug.js: "$1" -> "1", "dollar" stays "dollar").
+  const { pageSlug, oldPageSlug } = require("./utils/listingSlug")(require("slugify"));
+  eleventyConfig.addFilter("slug", (input) => pageSlug(input));
+  eleventyConfig.addFilter("oldSlug", (input) => oldPageSlug(input));
+
+  // ---- SEO (2026-12): descriptions, canonical addresses, Open Graph and structured data ----
+  const SITE = "https://cabbagecoins.com";
+  const IMGQ = "?w=1044&q=90&auto=format";   // same photo settings as the listing page (never drop q=90)
+  const absUrl = (p) => SITE + (String(p || "/").startsWith("/") ? "" : "/") + String(p || "/").replace(/index\.html$/, "");
+  eleventyConfig.addFilter("absUrl", absUrl);
+  // Markdown ("Tony says") to one plain line
+  const plain = (md) => String(md || "").replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[*_#>`~]+/g, "").replace(/\\([^\w])/g, "$1").replace(/\s+/g, " ").trim();
+  const clip = (s, n) => (s.length <= n ? s : s.slice(0, n - 1).replace(/\s+\S*$/, "").replace(/[\s,;:–—-]+$/, "") + "…");
+  const money = (n) => "$" + Number(n).toLocaleString("en-US", { maximumFractionDigits: 0 });
+  const isGraded = (l) => l.gradingCompany && !/ungraded/i.test(l.gradingCompany) && l.grade && !/^n\/?a$/i.test(String(l.grade).trim());
+  const certOf = (l) => { const c = String(l.gradenumber ?? "").trim().replace(/_\d+$/, ""); return /^[0-9A-Za-z-]{5,}$/.test(c) && !/^n\/?a$/i.test(c) ? c : ""; };
+  // A listing's meta description, from its own data: name, grade, CAC, price (or sold), then a line of "Tony says".
+  eleventyConfig.addFilter("listingDescription", (l) => {
+    if (!l) return "";
+    const parts = [l.name];
+    const grade = isGraded(l) ? `${l.gradingCompany} ${String(l.grade).replace(/\s*CAC\s*$/i, "")}` : "";
+    if (grade && !String(l.name).includes(String(l.grade).replace(/\s*CAC\s*$/i, ""))) parts.push(grade);
+    if (l.cac && !/\bCAC\b/.test(l.name)) parts.push("CAC approved");
+    const head = parts.join(", ") + ". ";
+    const status = isArchived(l) ? `Sold ${new Date(String(l.soldDate).slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" })}. `
+      : l.sold ? "Sold. " : l.price ? `${money(l.price)}, insured shipping included. ` : "";
+    // the first sentence of "Tony says" that adds something (some open by repeating the coin's name)
+    const nameKey = String(l.name).toLowerCase().replace(/[^a-z0-9]/g, "");
+    const first = plain(l.description).split(/(?<=[.!?])\s+/).find((x) => x.length > 25 && !nameKey.includes(x.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 30))) || "";
+    const room = 158 - head.length - status.length;
+    return (head + status + (first && room > 30 && !isArchived(l) ? `Tony says: ${clip(first, room - 11)}` : "")).trim();
+  });
+  // JSON-LD, written safely inside <script type="application/ld+json">
+  eleventyConfig.addFilter("jsonLd", (obj) => JSON.stringify(obj).replace(/</g, "\\u003c"));
+  const ORG = {
+    "@type": "Organization", "@id": `${SITE}/#org`, name: "Cabbage Coins", legalName: "G10 Holdings LLC", url: `${SITE}/`,
+    logo: `${SITE}/assets/img/Cabbage%20Coins_Small_black.png`, telephone: "+1-717-723-9505", email: "tony@cabbagecoins.com",
+    address: { "@type": "PostalAddress", postOfficeBoxNumber: "10575", addressLocality: "Lancaster", addressRegion: "PA", postalCode: "17605", addressCountry: "US" },
+    sameAs: ["https://www.instagram.com/cabbage_coins/", "https://www.youtube.com/@cabbage_coins"],
+  };
+  eleventyConfig.addFilter("orgJsonLd", () => ({ "@context": "https://schema.org", ...ORG }));
+  const crumbs = (items) => ({ "@type": "BreadcrumbList", itemListElement: items.map(([name, url], i) => ({ "@type": "ListItem", position: i + 1, name, ...(url ? { item: absUrl(url) } : {}) })) });
+  eleventyConfig.addFilter("breadcrumbJsonLd", (items) => ({ "@context": "https://schema.org", ...crumbs(items) }));
+  // Listing: a Product (name, photos, description, SKU = cert number, price, availability) and its breadcrumb.
+  eleventyConfig.addFilter("listingJsonLd", (l, url, description) => {
+    const archived = isArchived(l), photos = [l.imageUrl].concat(l.galleryImageUrl || []).filter(Boolean).map((u) => u + IMGQ);
+    const product = { "@type": "Product", name: l.name, url: absUrl(url), image: photos, description: clip(plain(l.description) || description, 5000),
+      category: l.category || undefined, sku: certOf(l) || undefined };
+    if (isGraded(l)) product.additionalProperty = [{ "@type": "PropertyValue", name: "Grade", value: `${l.gradingCompany} ${l.grade}` }].concat(certOf(l) ? [{ "@type": "PropertyValue", name: "Certification number", value: certOf(l) }] : []);
+    // The page shows no price once a sold coin is archived, so neither does its structured data.
+    const offer = { "@type": "Offer", url: absUrl(url), priceCurrency: "USD", availability: l.sold ? "https://schema.org/SoldOut" : "https://schema.org/InStock", seller: { "@id": `${SITE}/#org` } };
+    if (l.price && !archived) offer.price = String(Number(l.price));
+    product.offers = offer;
+    const trail = crumbs([["Home", "/"], archived ? ["Past sales", "/past-sales/"] : ["Inventory", "/inventory/"], [l.name, url]]);
+    return { "@context": "https://schema.org", "@graph": [product, trail, ORG] };
   });
 
   let markdownIt = require("markdown-it");

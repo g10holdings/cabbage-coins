@@ -3,15 +3,39 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta property="og:title" content="{{ renderData.title or title or metadata.title }}" />
-    <meta name="Description" content="{{ listing.description or renderData.description or description or metadata.description }}">
-    {% if listing.imageUrl %}
-    <meta property="og:image" content="{{ listing.imageUrl }}"/>
-    {% else %}
-    <meta property="og:image" content="https://www.cabbage-coins.com/assets/img/ccthumb.jpg"/>
+    {# SEO (2026-12): one description per page (listings: built from the coin's own data), a canonical address on
+       https://cabbagecoins.com, Open Graph for shared links, and JSON-LD (Organization everywhere; Product +
+       breadcrumb on listings). Filters in .eleventy.js. #}
+    {% set pageTitle = renderData.title or title or metadata.title %}
+    {% set metaDesc = (listing | listingDescription) if (listing and listing.name) else (renderData.description or description or metadata.description) %}
+    {% set canonical = page.url | absUrl %}
+    <meta name="description" content="{{ metaDesc }}">
+    <link rel="canonical" href="{{ canonical }}">
+    {% if noindex %}<meta name="robots" content="noindex">{% endif %}
+    <meta property="og:site_name" content="Cabbage Coins">
+    <meta property="og:title" content="{{ pageTitle }}">
+    <meta property="og:description" content="{{ metaDesc }}">
+    <meta property="og:url" content="{{ canonical }}">
+    {% if listing and listing.imageUrl %}
+    <meta property="og:type" content="product">
+    <meta property="og:image" content="{{ listing.imageUrl }}?w=1200&q=90&auto=format">
+    <meta property="og:image:alt" content="{{ listing.name }}">
+    {% if listing.price and not listing.sold %}
+    <meta property="product:price:amount" content="{{ listing.price }}">
+    <meta property="product:price:currency" content="USD">
+    <meta property="og:price:amount" content="{{ listing.price }}">
+    <meta property="og:price:currency" content="USD">
     {% endif %}
+    <meta property="product:availability" content="{{ 'out of stock' if listing.sold else 'in stock' }}">
+    {% else %}
+    <meta property="og:type" content="website">
+    <meta property="og:image" content="https://cabbagecoins.com/assets/img/ccthumb.jpg">
+    {% endif %}
+    <meta name="twitter:card" content="summary_large_image">
+    <script type="application/ld+json">{{ ((listing | listingJsonLd(page.url, metaDesc)) if (listing and listing.name) else (null | orgJsonLd)) | jsonLd | safe }}</script>
+    {% if crumbTrail %}<script type="application/ld+json">{{ crumbTrail | breadcrumbJsonLd | jsonLd | safe }}</script>{% endif %}
     <meta name="theme-color" content="#0A0A0B">
-    <title>{{ renderData.title or title or metadata.title }}</title>
+    <title>{{ pageTitle }}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&amp;family=Manrope:wght@400;500;600;700&amp;display=swap">
