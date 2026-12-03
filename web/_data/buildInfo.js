@@ -6,5 +6,6 @@ const { DateTime } = require("luxon");
 module.exports = function () {
   return {
     lastUpdated: DateTime.now().setZone("America/New_York").toFormat("MM/dd/yyyy"),
+    year: DateTime.now().setZone("America/New_York").toFormat("yyyy"),   // the footer's "© 2021–<year>"
   };
 };
